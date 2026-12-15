@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Code Review Bot</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+    .bubble { padding: 0.75rem 1rem; margin: 0.75rem 0; border-radius: 8px; white-space: pre-wrap; }
+    .user { background: #e8f0fe; }
+    .assistant { background: #f4f4f4; white-space: normal; }
+    pre { background: #222; color: #eee; padding: 0.75rem; overflow-x: auto; border-radius: 6px; }
+    textarea { width: 100%; box-sizing: border-box; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <h1>AI Code Review Bot</h1>
+  <p>Paste code to get a review, then ask follow-up questions.</p>
+  <div id="chat"></div>
+  <form id="form">
+    <textarea id="input" rows="6" placeholder="Paste code or ask a question"></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    const messages = []; // full chat history, resent every turn
+
+    function addBubble(role, text) {
+      const div = document.createElement("div");
+      div.className = "bubble " + role;
+      if (role === "assistant") {
+        div.innerHTML = DOMPurify.sanitize(marked.parse(text)); // markdown to safe HTML
+      } else {
+        div.textContent = text;
+      }
+      chat.appendChild(div);
+      div.scrollIntoView();
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = "";
+      messages.push({ role: "user", content: text });
+      addBubble("user", text);
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Reviewing...";
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        messages.push({ role: "assistant", content: data.reply });
+        addBubble("assistant", data.reply);
+      } catch (err) {
+        messages.pop(); // remove the failed question so the history stays valid
+        addBubble("assistant", "Error: " + err.message);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send";
+      }
+    });
+  </script>
+</body>
+</html>
